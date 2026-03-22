@@ -464,6 +464,7 @@
                - If a name appears that is NOT in the whitelist, flag it as "Unknown/Invalid" and explain in Thai.
                - If a name is in the whitelist but spelled slightly wrong, flag it.
                - **IMPORTANT**: Also, extract a list of ALL valid whitelisted names found in the document. Count exactly how many times each name appears in the whole text. Provide the section/role (context) they are assigned to (e.g., คณะกรรมการดำเนินงาน, หัวหน้าฝ่าย). Return this data in the 'found_staff' array.
+               - **IMPORTANT 2**: Identify any names from the Whitelist that are **NOT** present anywhere in the document. Return these missing names as an array of strings in the 'missing_staff' field.
 
             2. **Date Verification**:
                - Identify dates mentioned in the text (e.g., 12 มกราคม 2567).
@@ -491,7 +492,8 @@
                     "details": ["Thai string detail..."],
                     "found_staff": [
                         { "name": "นาย...", "count": 2, "context": "กรรมการฝ่ายวิชาการ, หัวหน้าชุด..." }
-                    ]
+                    ],
+                    "missing_staff": ["นางสาว...", "นาย..."]
                 },
                 "date_analysis": {
                     "status": "Pass" or "Issue Found",
@@ -564,31 +566,50 @@
                 }
                 
                 // --- Table for Name Analysis (ตารางรายชื่อบุคลากร) ---
-                if (id === 'resNames' && dataObj.found_staff && dataObj.found_staff.length > 0) {
-                    html += `<div class="mt-5 overflow-x-auto border rounded-lg shadow-sm">
-                                <table class="w-full text-sm text-left text-gray-600">
-                                    <thead class="text-xs text-gray-700 uppercase bg-gray-100">
-                                        <tr>
-                                            <th class="px-4 py-3 border-b text-center w-12">ลำดับ</th>
-                                            <th class="px-4 py-3 border-b">รายชื่อบุคลากร</th>
-                                            <th class="px-4 py-3 border-b text-center">พบจำนวน (ครั้ง)</th>
-                                            <th class="px-4 py-3 border-b">พบในหัวข้องาน</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody class="divide-y divide-gray-200">`;
-                    dataObj.found_staff.forEach((staff, index) => {
-                        html += `   <tr class="bg-white hover:bg-gray-50 transition-colors">
-                                        <td class="px-4 py-3 text-center text-gray-500">${index + 1}</td>
-                                        <td class="px-4 py-3 font-semibold text-gray-800">${staff.name}</td>
-                                        <td class="px-4 py-3 text-center">
-                                            <span class="inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-red-100 bg-schoolRed rounded-full">${staff.count}</span>
-                                        </td>
-                                        <td class="px-4 py-3 text-xs leading-relaxed text-gray-500">${staff.context}</td>
-                                    </tr>`;
-                    });
-                    html += `       </tbody>
-                                </table>
-                             </div>`;
+                if (id === 'resNames') {
+                    // รายชื่อที่พบ
+                    if (dataObj.found_staff && dataObj.found_staff.length > 0) {
+                        html += `<div class="mt-5 overflow-x-auto border rounded-lg shadow-sm">
+                                    <table class="w-full text-sm text-left text-gray-600">
+                                        <thead class="text-xs text-gray-700 uppercase bg-gray-100">
+                                            <tr>
+                                                <th class="px-4 py-3 border-b text-center w-12">ลำดับ</th>
+                                                <th class="px-4 py-3 border-b">รายชื่อบุคลากรที่พบ</th>
+                                                <th class="px-4 py-3 border-b text-center">พบจำนวน (ครั้ง)</th>
+                                                <th class="px-4 py-3 border-b">พบในหัวข้องาน</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-gray-200">`;
+                        dataObj.found_staff.forEach((staff, index) => {
+                            html += `   <tr class="bg-white hover:bg-gray-50 transition-colors">
+                                            <td class="px-4 py-3 text-center text-gray-500">${index + 1}</td>
+                                            <td class="px-4 py-3 font-semibold text-gray-800">${staff.name}</td>
+                                            <td class="px-4 py-3 text-center">
+                                                <span class="inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-red-100 bg-schoolRed rounded-full">${staff.count}</span>
+                                            </td>
+                                            <td class="px-4 py-3 text-xs leading-relaxed text-gray-500">${staff.context}</td>
+                                        </tr>`;
+                        });
+                        html += `       </tbody>
+                                    </table>
+                                 </div>`;
+                    }
+
+                    // รายชื่อที่ไม่พบ (ใหม่)
+                    if (dataObj.missing_staff && dataObj.missing_staff.length > 0) {
+                        html += `<div class="mt-4 p-4 bg-gray-50 border border-gray-200 rounded-lg">
+                                    <h4 class="font-bold text-gray-700 mb-3 text-sm flex items-center">
+                                        <i class="fa-solid fa-user-minus text-gray-400 mr-2"></i> บุคลากรที่ <span class="text-red-600 ml-1">ไม่พบ</span> ในเอกสารฉบับนี้:
+                                    </h4>
+                                    <div class="flex flex-wrap gap-2">`;
+                        dataObj.missing_staff.forEach(name => {
+                            html += `   <span class="px-3 py-1.5 bg-white border border-gray-300 shadow-sm text-gray-600 text-xs rounded-md">
+                                            ${name}
+                                        </span>`;
+                        });
+                        html += `   </div>
+                                 </div>`;
+                    }
                 }
                 // ----------------------------------------------------
 
