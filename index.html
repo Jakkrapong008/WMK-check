@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบตรวจสอบคำสั่งโรงเรียนวัดแม่กะ</title>
+    
+    <!-- Fonts: Sarabun -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;1,100&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Libraries for File Reading -->
+    <!-- Mammoth for .docx -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <!-- PDF.js for .pdf -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- Markdown Parser -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Sarabun', 'sans-serif'],
+                    },
+                    colors: {
+                        schoolRed: '#D32F2F', // Tone for Wat Mae Ka
+                        schoolYellow: '#FBC02D',
+                        schoolCream: '#FFFDE7'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: 'Sarabun', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .gradient-header {
+            background: linear-gradient(135deg, #b91c1c 0%, #ef4444 100%);
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #b91c1c;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #ccc; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #b91c1c; 
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Header Section -->
+    <header class="gradient-header text-white shadow-lg sticky top-0 z-50">
+        <div class="container mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center space-x-4">
+                <div class="bg-white p-1 rounded-full shadow-md">
+                    <img src="https://img2.pic.in.th/logob0b7643db577ceee.png" alt="ตราโรงเรียน" class="w-12 h-12 object-contain">
+                </div>
+                <div>
+                    <h1 class="text-xl md:text-2xl font-bold text-schoolYellow drop-shadow-sm">โรงเรียนวัดแม่กะ</h1>
+                    <p class="text-xs md:text-sm text-white/90 font-light">ระบบตรวจสอบความถูกต้องของคำสั่งอัตโนมัติ (AI)</p>
+                </div>
+            </div>
+            <!-- API Key Input Toggle -->
+            <button onclick="toggleSettings()" class="text-white/80 hover:text-schoolYellow transition">
+                <i class="fa-solid fa-gear text-xl"></i>
+            </button>
+        </div>
+        
+        <!-- API Key Settings Panel (Hidden by default) -->
+        <div id="settingsPanel" class="hidden bg-schoolCream text-gray-800 border-b-4 border-schoolYellow p-4">
+            <div class="container mx-auto">
+                <label class="block text-sm font-semibold mb-1 text-schoolRed">Google Gemini API Key:</label>
+                <div class="flex gap-2">
+                    <input type="password" id="apiKeyInput" placeholder="วาง API Key ของคุณที่นี่ (เช่น AIzaSy...)" class="flex-1 p-2 border border-gray-300 rounded focus:outline-none focus:border-schoolRed font-mono text-sm">
+                    <button onclick="saveApiKey()" class="bg-schoolRed text-white px-4 py-2 rounded hover:bg-red-700 transition shadow-sm text-sm">บันทึก</button>
+                </div>
+                <p class="text-xs text-gray-500 mt-1">*Key ของคุณจะถูกบันทึกใน Browser (LocalStorage) เครื่องนี้เพื่อใช้งานครั้งต่อไป</p>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow container mx-auto px-4 py-8">
+        
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            
+            <!-- Left Column: Upload & Controls -->
+            <div class="lg:col-span-1 space-y-6">
+                <!-- Upload Card -->
+                <div class="glass-card rounded-2xl shadow-xl p-6 border-t-4 border-schoolRed">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+                        <i class="fa-solid fa-file-import text-schoolRed"></i> อัปโหลดไฟล์
+                    </h2>
+                    
+                    <div id="dropZone" class="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center hover:bg-red-50 hover:border-schoolRed transition cursor-pointer group bg-white">
+                        <input type="file" id="fileInput" class="hidden" accept=".docx, .pdf">
+                        <div class="flex flex-col items-center justify-center space-y-3">
+                            <div class="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center group-hover:bg-red-200 transition">
+                                <i class="fa-solid fa-cloud-arrow-up text-2xl text-schoolRed"></i>
+                            </div>
+                            <p class="text-gray-600 font-medium">คลิกเพื่อเลือกไฟล์ หรือ ลากวาง</p>
+                            <p class="text-xs text-gray-400">รองรับไฟล์ .docx (Word) หรือ .pdf</p>
+                        </div>
+                    </div>
+                    
+                    <div id="fileInfo" class="hidden mt-4 p-3 bg-green-50 rounded-lg border border-green-200 flex items-center justify-between">
+                        <div class="flex items-center gap-2 overflow-hidden">
+                            <i class="fa-solid fa-file-lines text-green-600"></i>
+                            <span id="fileName" class="text-sm text-gray-700 font-medium truncate">filename.docx</span>
+                        </div>
+                        <button onclick="clearFile()" class="text-gray-400 hover:text-red-500"><i class="fa-solid fa-times"></i></button>
+                    </div>
+
+                    <button id="processBtn" onclick="processFile()" class="w-full mt-6 bg-schoolRed hover:bg-red-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg transition-all transform hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2">
+                        <span>ประมวลผลคำสั่ง</span>
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    </button>
+                    
+                    <!-- Loading State -->
+                    <div id="loading" class="hidden mt-4 flex flex-col items-center justify-center space-y-2 py-4">
+                        <div class="loader"></div>
+                        <p class="text-sm text-gray-500 animate-pulse">กำลังอ่านเอกสารและตรวจสอบกับ AI...</p>
+                        <p id="retryText" class="text-xs text-orange-500 hidden">กำลังพยายามเชื่อมต่อใหม่...</p>
+                    </div>
+                </div>
+
+                <!-- Rules Info Card -->
+                <div class="bg-white rounded-xl shadow p-5">
+                    <h3 class="font-bold text-gray-700 mb-2 text-sm uppercase tracking-wide">เกณฑ์การตรวจสอบ</h3>
+                    <ul class="text-sm text-gray-600 space-y-2 list-disc pl-4">
+                        <li>ตรวจสอบรายชื่อบุคลากร (ตามฐานข้อมูล)</li>
+                        <li>ความถูกต้องของ วัน/เดือน/ปี</li>
+                        <li>การเรียงลำดับหัวข้อ</li>
+                        <li>คำผิดและการใช้ภาษา</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Right Column: Results -->
+            <div class="lg:col-span-2">
+                <div id="welcomeState" class="h-full flex flex-col items-center justify-center text-center p-10 bg-white/50 rounded-2xl border-2 border-dashed border-gray-200">
+                    <img src="https://cdn-icons-png.flaticon.com/512/2620/2620573.png" class="w-24 h-24 mb-4 opacity-50 grayscale" alt="Document">
+                    <h3 class="text-xl font-bold text-gray-400">ยังไม่มีข้อมูลการตรวจสอบ</h3>
+                    <p class="text-gray-400 mt-2">กรุณาอัปโหลดไฟล์คำสั่งทางด้านซ้ายเพื่อเริ่มการทำงาน</p>
+                </div>
+
+                <div id="resultContainer" class="hidden space-y-6">
+                    <!-- Summary Card -->
+                    <div class="bg-white rounded-2xl shadow-lg p-6 border-l-8 border-schoolYellow">
+                        <h2 class="text-2xl font-bold text-gray-800 mb-2">ผลการวิเคราะห์</h2>
+                        <p class="text-gray-500 text-sm">ตรวจสอบโดย AI Gemini • <span id="timestamp"></span></p>
+                    </div>
+
+                    <!-- 1. Name Check -->
+                    <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                        <div class="bg-red-50 p-4 border-b border-red-100 flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center text-schoolRed font-bold">1</div>
+                            <h3 class="font-bold text-gray-800">ตรวจสอบรายชื่อบุคลากร</h3>
+                        </div>
+                        <div class="p-5" id="resNames">Loading...</div>
+                    </div>
+
+                    <!-- 2. Date Check -->
+                    <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                        <div class="bg-yellow-50 p-4 border-b border-yellow-100 flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center text-yellow-700 font-bold">2</div>
+                            <h3 class="font-bold text-gray-800">ตรวจสอบวันที่</h3>
+                        </div>
+                        <div class="p-5" id="resDates">Loading...</div>
+                    </div>
+
+                    <!-- 3. Numbering Check -->
+                    <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                        <div class="bg-blue-50 p-4 border-b border-blue-100 flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold">3</div>
+                            <h3 class="font-bold text-gray-800">การเรียงลำดับหัวข้อ</h3>
+                        </div>
+                        <div class="p-5" id="resNumbering">Loading...</div>
+                    </div>
+
+                    <!-- 4. Spelling Check -->
+                    <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                        <div class="bg-orange-50 p-4 border-b border-orange-100 flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 font-bold">4</div>
+                            <h3 class="font-bold text-gray-800">คำผิดและการสะกด</h3>
+                        </div>
+                        <div class="p-5" id="resSpelling">Loading...</div>
+                    </div>
+
+                    <!-- 5. Suggestions -->
+                    <div class="bg-white rounded-xl shadow-md overflow-hidden">
+                        <div class="bg-green-50 p-4 border-b border-green-100 flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center text-green-600 font-bold">5</div>
+                            <h3 class="font-bold text-gray-800">ข้อเสนอแนะเพิ่มเติม</h3>
+                        </div>
+                        <div class="p-5 text-gray-700 leading-relaxed" id="resSuggestions">Loading...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-gray-800 text-white py-6 mt-auto">
+        <div class="container mx-auto px-4 text-center">
+            <p class="text-sm opacity-70">โรงเรียนวัดแม่กะ © 2024</p>
+            <p class="text-xs opacity-50 mt-1">ขับเคลื่อนด้วย Google Gemini AI</p>
+        </div>
+    </footer>
+
+    <!-- Scripts -->
+    <script>
+        // --- Configuration ---
+        const VALID_NAMES = [
+            "นางสาวศิริยา อินทกาโมทย์",
+            "นายจักรพงศ์ จันทวงศ์",
+            "นางสาวศศิประภา ชมถิ่น",
+            "นางณพิชญา นิติคุณชัย",
+            "นางสาวศิริณทิพย์ สุวรรณ์",
+            "นางสาวจันทวี ทาเกิด",
+            "นายณัฐพงษ์ วิริยา",
+            "นายธนะกานต์ ภูมิมาลา",
+            "นางสาวนฤมล กระจ่างโฉม",
+            "นางสาวเยาวพา มาน้อย",
+            "นายพิสิษฐ์ ตั้งสกุล",
+            "นายสุรชัย ปองพรศักดิ์",
+            "นายธนดล แดนคีรีราษฎร์"
+        ];
+
+        // --- State Management ---
+        let extractedText = "";
+        // Use system key (empty string) to prevent quota issues on personal keys
+        const apiKey = ""; 
+        let userApiKey = localStorage.getItem("gemini_api_key") || "";
+
+        // --- Initialization ---
+        document.addEventListener('DOMContentLoaded', () => {
+            if (userApiKey) {
+                document.getElementById('apiKeyInput').value = userApiKey;
+            }
+            // Set worker for PDF.js
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        });
+
+        // --- UI Interactions ---
+        function toggleSettings() {
+            const panel = document.getElementById('settingsPanel');
+            panel.classList.toggle('hidden');
+        }
+
+        function saveApiKey() {
+            const input = document.getElementById('apiKeyInput').value.trim();
+            if (input) {
+                localStorage.setItem("gemini_api_key", input);
+                userApiKey = input;
+                alert("บันทึก API Key ลงในเครื่องแล้ว");
+                toggleSettings();
+            } else {
+                localStorage.removeItem("gemini_api_key");
+                userApiKey = "";
+                alert("ลบข้อมูล API Key แล้ว");
+            }
+        }
+
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('bg-red-50', 'border-schoolRed');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('bg-red-50', 'border-schoolRed');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('bg-red-50', 'border-schoolRed');
+            if (e.dataTransfer.files.length) {
+                handleFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (fileInput.files.length) {
+                handleFile(fileInput.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            const fileName = document.getElementById('fileName');
+            const fileInfo = document.getElementById('fileInfo');
+            
+            // Validate type
+            if (!file.name.endsWith('.docx') && !file.name.endsWith('.pdf')) {
+                alert('กรุณาอัปโหลดไฟล์ .docx หรือ .pdf เท่านั้น');
+                return;
+            }
+
+            fileName.textContent = file.name;
+            fileInfo.classList.remove('hidden');
+            
+            // Start extracting text immediately
+            extractText(file);
+        }
+
+        function clearFile() {
+            document.getElementById('fileInput').value = '';
+            document.getElementById('fileInfo').classList.add('hidden');
+            extractedText = "";
+        }
+
+        // --- Text Extraction Logic ---
+        async function extractText(file) {
+            document.getElementById('loading').classList.remove('hidden');
+            document.getElementById('processBtn').disabled = true;
+
+            try {
+                if (file.name.endsWith('.docx')) {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const result = await mammoth.extractRawText({ arrayBuffer: arrayBuffer });
+                    extractedText = result.value;
+                } else if (file.name.endsWith('.pdf')) {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdf = await pdfjsLib.getDocument(arrayBuffer).promise;
+                    let fullText = "";
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        const page = await pdf.getPage(i);
+                        const textContent = await page.getTextContent();
+                        fullText += textContent.items.map(item => item.str).join(" ") + "\n";
+                    }
+                    extractedText = fullText;
+                }
+                console.log("Extracted Text Length:", extractedText.length);
+            } catch (err) {
+                console.error(err);
+                alert("เกิดข้อผิดพลาดในการอ่านไฟล์: " + err.message);
+            } finally {
+                document.getElementById('loading').classList.add('hidden');
+                document.getElementById('processBtn').disabled = false;
+            }
+        }
+
+        // --- Helper Function for API with Retries ---
+        async function callGeminiWithRetry(prompt, retries = 5, delay = 1000) {
+            // Updated model to a stable version
+            const activeKey = userApiKey || apiKey;
+            if (!activeKey) {
+                toggleSettings();
+                throw new Error("ไม่พบ API Key กรุณาระบุ Google Gemini API Key ที่รูปฟันเฟืองมุมบนขวาก่อนใช้งานครับ");
+            }
+            
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${activeKey}`;
+            const body = JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }]
+            });
+
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: body
+                    });
+
+                    // If rate limited (429) or server error (503), throw to catch block for retry
+                    if (response.status === 429 || response.status === 503) {
+                         const errorText = await response.text();
+                         console.warn(`Attempt ${i + 1} failed (Status ${response.status}): ${errorText}`);
+                         throw new Error(`Server busy (Status ${response.status})`);
+                    }
+
+                    if (!response.ok) {
+                         const errorData = await response.json();
+                         throw new Error(errorData.error?.message || response.statusText);
+                    }
+
+                    return await response.json();
+
+                } catch (error) {
+                    if (i === retries - 1) throw error; // Rethrow if it's the last attempt
+
+                    // Update UI to show retry
+                    document.getElementById('retryText').classList.remove('hidden');
+                    document.getElementById('retryText').textContent = `กำลังเชื่อมต่อใหม่... ครั้งที่ ${i + 1}/${retries}`;
+
+                    // Exponential backoff
+                    await new Promise(resolve => setTimeout(resolve, delay * Math.pow(2, i)));
+                }
+            }
+        }
+
+        // --- AI Processing Logic ---
+        async function processFile() {
+            if (!extractedText) {
+                alert("กรุณาอัปโหลดและรอให้ไฟล์อ่านเสร็จสิ้นก่อน");
+                return;
+            }
+
+            // UI Updates
+            document.getElementById('processBtn').innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังวิเคราะห์...';
+            document.getElementById('processBtn').disabled = true;
+            document.getElementById('resultContainer').classList.add('hidden');
+            document.getElementById('welcomeState').classList.remove('hidden');
+            document.getElementById('retryText').classList.add('hidden');
+
+            const validNamesString = VALID_NAMES.join(", ");
+
+            const prompt = `
+            Context: You are an assistant for Wat Mae Ka School (โรงเรียนวัดแม่กะ). Your job is to verify official school orders (คำสั่ง) extracted from a file.
+            
+            The extracted text is:
+            """
+            ${extractedText}
+            """
+
+            Task: Analyze the text based on these 5 specific rules. Return the output in JSON format ONLY.
+            
+            **IMPORTANT LANGUAGE REQUIREMENT:** - The values for 'details', 'suggestions', and all 'found_staff' contexts MUST be in **Thai language (ภาษาไทย)**.
+            - The 'status' field must be strictly "Pass" or "Issue Found" (Keep this in English for system logic).
+
+            Rules:
+            1. **Person Name Verification**: 
+               - Only these names are valid (Whitelist): [${validNamesString}].
+               - Check the text for any person names. 
+               - If a name appears that is NOT in the whitelist, flag it as "Unknown/Invalid" and explain in Thai.
+               - If a name is in the whitelist but spelled slightly wrong, flag it.
+               - **IMPORTANT**: Also, extract a list of ALL valid whitelisted names found in the document. Count exactly how many times each name appears in the whole text. Provide the section/role (context) they are assigned to (e.g., คณะกรรมการดำเนินงาน, หัวหน้าฝ่าย). Return this data in the 'found_staff' array.
+
+            2. **Date Verification**:
+               - Identify dates mentioned in the text (e.g., 12 มกราคม 2567).
+               - Check if the day of the week (Mon, Tue, etc.) matches the actual calendar date.
+               - Check for logic errors (e.g., end date before start date).
+               - Report findings in Thai.
+
+            3. **Numbering Sequence**:
+               - Check list items or section numbers (1., 1.1, 2., etc.).
+               - Are they sequential? Are any missing or skipped?
+               - Report findings in Thai.
+
+            4. **Spelling & Grammar (Thai)**:
+               - Detect typos or formal language usage errors suitable for Thai government documents.
+               - Report findings in Thai.
+
+            5. **General Suggestions**:
+               - Any other feedback to make the document more formal or correct.
+               - Provide suggestions in Thai.
+
+            **Output JSON Schema:**
+            {
+                "names_analysis": {
+                    "status": "Pass" or "Issue Found",
+                    "details": ["Thai string detail..."],
+                    "found_staff": [
+                        { "name": "นาย...", "count": 2, "context": "กรรมการฝ่ายวิชาการ, หัวหน้าชุด..." }
+                    ]
+                },
+                "date_analysis": {
+                    "status": "Pass" or "Issue Found",
+                    "details": ["Thai string detail..."]
+                },
+                "numbering_analysis": {
+                    "status": "Pass" or "Issue Found",
+                    "details": ["Thai string detail..."]
+                },
+                "spelling_analysis": {
+                    "status": "Pass" or "Issue Found",
+                    "details": ["Thai string detail..."]
+                },
+                "suggestions": "String of general suggestions in Thai (can use HTML tags like <br> or <b>)"
+            }
+            
+            Response MUST be pure JSON without Markdown formatting (no \`\`\`json).
+            `;
+
+            try {
+                // Call API with retry logic
+                const data = await callGeminiWithRetry(prompt);
+
+                const rawText = data.candidates[0].content.parts[0].text;
+                // Clean markdown if present
+                const cleanJson = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
+                const analysisResult = JSON.parse(cleanJson);
+
+                renderResults(analysisResult);
+
+            } catch (err) {
+                console.error(err);
+                alert("เกิดข้อผิดพลาดในการเชื่อมต่อ AI: " + err.message);
+            } finally {
+                document.getElementById('processBtn').innerHTML = '<span>ประมวลผลคำสั่ง</span> <i class="fa-solid fa-wand-magic-sparkles"></i>';
+                document.getElementById('processBtn').disabled = false;
+                document.getElementById('retryText').classList.add('hidden');
+            }
+        }
+
+        // --- Rendering Logic ---
+        function renderResults(data) {
+            document.getElementById('welcomeState').classList.add('hidden');
+            document.getElementById('resultContainer').classList.remove('hidden');
+            
+            const timestamp = new Date().toLocaleString('th-TH');
+            document.getElementById('timestamp').textContent = timestamp;
+
+            // Helper to render section
+            const renderSection = (id, dataObj) => {
+                const el = document.getElementById(id);
+                let html = '';
+                
+                // Badge Status
+                if (dataObj.status.includes("Pass")) {
+                    html += `<span class="inline-block px-3 py-1 mb-3 text-xs font-semibold text-green-700 bg-green-100 rounded-full"><i class="fa-solid fa-check"></i> ผ่านเกณฑ์</span>`;
+                } else {
+                    html += `<span class="inline-block px-3 py-1 mb-3 text-xs font-semibold text-red-700 bg-red-100 rounded-full"><i class="fa-solid fa-triangle-exclamation"></i> พบข้อสังเกต</span>`;
+                }
+
+                // List Details
+                if (dataObj.details && dataObj.details.length > 0) {
+                    html += `<ul class="list-disc pl-5 space-y-1 text-gray-700">`;
+                    dataObj.details.forEach(item => {
+                        html += `<li>${item}</li>`;
+                    });
+                    html += `</ul>`;
+                } else {
+                    html += `<p class="text-gray-500">ไม่พบข้อผิดปกติ</p>`;
+                }
+                
+                // --- Table for Name Analysis (ตารางรายชื่อบุคลากร) ---
+                if (id === 'resNames' && dataObj.found_staff && dataObj.found_staff.length > 0) {
+                    html += `<div class="mt-5 overflow-x-auto border rounded-lg shadow-sm">
+                                <table class="w-full text-sm text-left text-gray-600">
+                                    <thead class="text-xs text-gray-700 uppercase bg-gray-100">
+                                        <tr>
+                                            <th class="px-4 py-3 border-b text-center w-12">ลำดับ</th>
+                                            <th class="px-4 py-3 border-b">รายชื่อบุคลากร</th>
+                                            <th class="px-4 py-3 border-b text-center">พบจำนวน (ครั้ง)</th>
+                                            <th class="px-4 py-3 border-b">พบในหัวข้องาน</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-200">`;
+                    dataObj.found_staff.forEach((staff, index) => {
+                        html += `   <tr class="bg-white hover:bg-gray-50 transition-colors">
+                                        <td class="px-4 py-3 text-center text-gray-500">${index + 1}</td>
+                                        <td class="px-4 py-3 font-semibold text-gray-800">${staff.name}</td>
+                                        <td class="px-4 py-3 text-center">
+                                            <span class="inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-red-100 bg-schoolRed rounded-full">${staff.count}</span>
+                                        </td>
+                                        <td class="px-4 py-3 text-xs leading-relaxed text-gray-500">${staff.context}</td>
+                                    </tr>`;
+                    });
+                    html += `       </tbody>
+                                </table>
+                             </div>`;
+                }
+                // ----------------------------------------------------
+
+                el.innerHTML = html;
+            };
+
+            renderSection('resNames', data.names_analysis);
+            renderSection('resDates', data.date_analysis);
+            renderSection('resNumbering', data.numbering_analysis);
+            renderSection('resSpelling', data.spelling_analysis);
+            
+            // Suggestions
+            document.getElementById('resSuggestions').innerHTML = marked.parse(data.suggestions);
+            
+            // Scroll to results
+            document.getElementById('resultContainer').scrollIntoView({ behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>
